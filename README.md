@@ -1,4 +1,4 @@
-# Secure MariaDB Backups on Kubernetes with Kanister and Vault
+# 🔐 Secure MariaDB Backups on Kubernetes with Kanister and Vault
 
 This project demonstrates a **secure backup and restore workflow for MariaDB running on Kubernetes** using Kanister Blueprints.
 
@@ -8,7 +8,7 @@ The project is designed as a **production-style DevOps example** showcasing Kube
 
 ---
 
-# Architecture
+#  🏗  Architecture
 
 Backup workflow:
 
@@ -29,7 +29,7 @@ Restore workflow:
 
 ---
 
-# Technologies Used
+#  🧰 Technologies Used
 
 - Kubernetes
 - Kanister Blueprints
@@ -42,7 +42,7 @@ Restore workflow:
 
 ---
 
-# Custom Kanister Utility Image
+#  🐳 Custom Kanister Utility Image
 
 To execute the backup and restore operations, this project uses a custom container image built on top of the Kanister tools image.
 
@@ -66,7 +66,7 @@ The Dockerfile used to build this image is available in the repository:
 docker/Dockerfile
 ```
 
-# Repository Structure
+#  📂 Repository Structure
 
 ```bash
 kanister-mariadb-encrypted-backup
@@ -134,7 +134,7 @@ No secrets are stored in this repository.
 
 ---
 
-# Prerequisites
+# 📋 Prerequisites
 
 Before using this project you need:
 
@@ -146,7 +146,7 @@ Before using this project you need:
 
 ---
 
-# How Backup Works
+# 💾 How Backup Works
 
 The backup phase performs the following steps:
 
@@ -160,7 +160,7 @@ The backup phase performs the following steps:
 
 ---
 
-# Restore Process
+# ♻️ Restore Process
 
 The restore phase:
 
@@ -171,7 +171,7 @@ The restore phase:
 
 ---
 
-# Example Usage
+#  🚀 Example Usage
 
 Trigger a backup using:
 
@@ -183,7 +183,7 @@ Kanister will create a job that performs the backup process.
 
 ---
 
-# Disclaimer
+# ⚠️ Disclaimer
 
 All sensitive configuration values such as credentials, tokens, and endpoints have been removed from this repository.
 
@@ -194,8 +194,3 @@ Users must configure their own:
 - Kubernetes Secrets
 
 before running this project.
-
-# Author
-
-Rania Rhaiem  
-DevOps Engineer – Kubernetes / Cloud / Infrastructure Automation
