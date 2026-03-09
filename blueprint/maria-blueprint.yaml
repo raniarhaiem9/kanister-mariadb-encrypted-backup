@@ -1,0 +1,128 @@
+# Example Kanister Blueprint for MariaDB backup and restore
+# Demonstrates encrypted database backups using Vault and storage in S3-compatible object storage
+# Secret names and endpoints are placeholders
+apiVersion: cr.kanister.io/v1alpha1
+kind: Blueprint
+metadata:
+  name: maria-blueprint
+actions:
+  backup:
+    outputArtifacts:
+      mariaCloudDump:
+        keyValue:
+          s3path: "{{ .Phases.dumpToObjectStore.Output.s3path }}"
+    phases:
+    - func: KubeTask
+      name: dumpToObjectStore
+      objects:
+        mariaSecret:
+          kind: Secret
+          name: '{{ .StatefulSet.Name }}'
+          namespace: '{{ .StatefulSet.Namespace }}'
+        vaultSecret:
+          kind: Secret
+          name: 'backup-secrets'
+          namespace: '{{ .StatefulSet.Namespace }}'
+      args:
+        image: ./kanister-utils:1.3
+        namespace: "{{ .StatefulSet.Namespace }}"
+        command:
+        - bash
+        - -o
+        - errexit
+        - -o
+        - pipefail
+        - -c
+        - |
+          s3_path="/maria-backups/{{ .StatefulSet.Namespace }}/{{ .StatefulSet.Name }}/{{ toDate "2006-01-02T15:04:05.999999999Z07:00" .Time  | date "2006-01-02T15-04-05" }}/ciphertext.txt"
+          s3_checksum_path="/maria-backups/{{ .StatefulSet.Namespace }}/{{ .StatefulSet.Name }}/{{ toDate "2006-01-02T15:04:05.999999999Z07:00" .Time  | date "2006-01-02T15-04-05" }}/checksum.txt"
+          root_password="{{ index .Phases.dumpToObjectStore.Secrets.mariaSecret.Data "mariadb-root-password" | toString }}"
+          vault_token="{{ index .Phases.dumpToObjectStore.Secrets.vaultSecret.Data "VAULT_TOKEN" | toString }}"
+          vault_url="{{ index .Phases.dumpToObjectStore.Secrets.vaultSecret.Data "VAULT_TRANSIT_URL" | toString }}"
+
+          exclude_db="('information_schema', 'mysql', 'performance_schema')"
+          dump_databases=""
+          for db in `mysql -u root  -h {{ .StatefulSet.Name }} --password=${root_password} -ANe "use information_schema; select schema_name from schemata where schema_name not in ${exclude_db}"`
+          do
+                  dump_databases="${dump_databases} ${db}"
+          done
+
+          mysqldump -u root --password=${root_password} -h {{ .StatefulSet.Name }} --column-statistics=0 --single-transaction --databases ${dump_databases} > /tmp/dump.sql;   
+          
+          gzip /tmp/dump.sql;          
+          
+          CHECKSUM=$(sha256sum /tmp/dump.sql.gz | awk '{print $1}');
+          
+          PLAINTEXT=$(base64 -w 0 /tmp/dump.sql.gz);
+          
+          CIPHERTEXT=$(curl --silent \
+            --header "X-Vault-Token:$vault_token" \
+            --request POST \
+            --data "{\"plaintext\":\"$PLAINTEXT\"}" \
+            $vault_url \
+            | jq -r .data.ciphertext)
+          
+          echo "$CIPHERTEXT" | kando location push --profile '{{ toJson .Profile }}' --path ${s3_path} -
+          echo "$CHECKSUM" | kando location push --profile '{{ toJson .Profile }}' --path ${s3_checksum_path} -
+
+          kando output s3path ${s3_path}
+  restore:
+    inputArtifactNames:
+    - mariaCloudDump
+    phases:
+    - func: KubeTask
+      name: restoreFromBlobStore
+      objects:
+        mariaSecret:
+          kind: Secret
+          name: '{{ .StatefulSet.Name }}'
+          namespace: '{{ .StatefulSet.Namespace }}'
+        vaultSecret:
+          kind: Secret
+          name: 'backup-secrets'
+          namespace: '{{ .StatefulSet.Namespace }}'
+      args:
+        image: ./kanister-utils:1.3
+        namespace: "{{ .StatefulSet.Namespace }}"
+        command:
+        - bash
+        - -o
+        - errexit
+        - -o
+        - pipefail
+        - -c
+        - |
+          s3_path="{{ .ArtifactsIn.mariaCloudDump.KeyValue.s3path }}"
+          root_password="{{ index .Phases.restoreFromBlobStore.Secrets.mariaSecret.Data "mariadb-root-password" | toString }}"
+          vault_token="{{ index .Phases.restoreFromBlobStore.Secrets.vaultSecret.Data "VAULT_TOKEN" | toString }}"
+          vault_url="{{ index .Phases.restoreFromBlobStore.Secrets.vaultSecret.Data "VAULT_TRANSIT_URL" | toString }}"
+
+          CIPHERTEXT=$(kando location pull --profile '{{ toJson .Profile }}' --path ${s3_path} -)
+          
+          PLAINTEXT=$(curl --silent \
+              --header "X-Vault-Token:$vault_token" \
+              --request POST \
+              --data "{\"ciphertext\":\"$CIPHERTEXT\"}" \
+              $vault_url \
+              | jq -r .data.plaintext);
+
+          echo "$PLAINTEXT" | base64 -d | gunzip | mysql -u root -p"${root_password}" -h {{ .StatefulSet.Name }}
+  delete:
+    inputArtifactNames:
+    - mariaCloudDump
+    phases:
+    - func: KubeTask
+      name: deleteFromBlobStore
+      args:
+        image: ghcr.io/kanisterio/mysql-sidecar:0.114.0
+        namespace: "{{ .Namespace.Name }}"
+        command:
+        - bash
+        - -o
+        - errexit
+        - -o
+        - pipefail
+        - -c
+        - |
+          s3_path="{{ .ArtifactsIn.mariaCloudDump.KeyValue.s3path }}"
+          kando location delete --profile '{{ toJson .Profile }}' --path ${s3_path}

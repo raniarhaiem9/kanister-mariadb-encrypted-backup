@@ -1,0 +1,23 @@
+# Example Kanister Profile for S3-compatible object storage
+# Bucket name, endpoint, and credentials are placeholders
+apiVersion: cr.kanister.io/v1alpha1
+kind: Profile
+metadata:
+  name: backup-profile
+  namespace: maria-db
+location:
+  type: s3Compliant
+  bucket: example-backup-bucket
+  endpoint: https://s3-compatible-storage.example
+  prefix: ""
+  region: "region"
+credential:
+  type: keyPair
+  keyPair:
+    idField: key_id
+    secretField: secret_access_key
+    secret:
+      apiVersion: v1
+      kind: Secret
+      name: s3-secret
+      namespace: maria-db

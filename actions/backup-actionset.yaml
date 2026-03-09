@@ -1,0 +1,16 @@
+apiVersion: cr.kanister.io/v1alpha1
+kind: ActionSet
+metadata:
+  name: mariadb-backup
+  namespace: kanister
+spec:
+  actions:
+    - name: backup
+      blueprint: maria-blueprint
+      object:
+        kind: StatefulSet
+        name: my-release-mariadb
+        namespace: maria-db
+      profile:
+        name: backup-profile
+        namespace: maria-db
